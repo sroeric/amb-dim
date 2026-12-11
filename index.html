@@ -34,20 +34,21 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 <div class="card">
   <div class="big">② 選亮度（只改亮度，顏色照跟車）</div>
   <div class="row"><button data-lo="1" data-hi="30">很暗</button><button data-lo="3" data-hi="60">暗</button></div>
-  <div class="row"><button data-lo="6" data-hi="110">中</button><button data-lo="10" data-hi="250">原廠</button></div>
+  <div class="row"><button data-lo="6" data-hi="110">中</button><button data-lo="35" data-hi="250">原本</button></div>
   <div class="mut">自訂：最低 <span id="vLo">3</span>、最高 <span id="vHi">60</span>（0–255）</div>
-  <input id="lo" type="range" min="0" max="120" value="3">
+  <input id="lo" type="range" min="1" max="120" value="3">
   <input id="hi" type="range" min="5" max="255" value="60">
   <button class="main" id="bSave" disabled>③ 寫入</button>
   <div id="cur" class="mut"></div>
 </div>
 
-<div class="mut">寫入後不要在小程序按「儲存」氛圍設定，會被改回去；被改回就再來這頁按一次。</div>
+<button id="bForce" disabled>④ 寫入後沒變暗才按：強制套用</button>
+<div class="mut">寫入後不要再進小程序的「氛圍燈」頁（一打開就會自動改回）；被改回就再來這頁按一次。清單裡選名字有 NB- 或 PRO 的那個。</div>
 <div id="log"></div>
 
 <script>
 const SVC='0000fff0-0000-1000-8000-00805f9b34fb';
-let dev,wch,buf=[],waiter=null,cfg=null;
+let dev,wch,wwr,buf=[],waiter=null,cfg=null;
 const $=id=>document.getElementById(id);
 function log(s){$('log').textContent=(new Date().toLocaleTimeString())+' '+s+'\n'+$('log').textContent}
 function hex(a){return Array.from(a).map(x=>x.toString(16).padStart(2,'0')).join(' ')}
@@ -76,7 +77,7 @@ function send(arr,expectCmd,ms=1500){
 async function retry(fn,n=3){let e;for(let i=0;i<n;i++){try{return await fn()}catch(x){e=x;log('重試 '+x.message)}}throw e}
 async function readCfg(){
   const p=await retry(()=>send([2,39],39));
-  cfg=p.slice(3);log('設定 '+cfg.length+' bytes: '+hex(cfg));
+  cfg=p.slice(3);if(cfg.length<17)throw new Error('讀回設定太短('+cfg.length+')，不寫入');try{if(!localStorage.getItem('lz_orig'))localStorage.setItem('lz_orig',hex(cfg))}catch(e){}log('設定 '+cfg.length+' bytes: '+hex(cfg));
   show();return cfg
 }
 function show(){
@@ -87,6 +88,7 @@ function show(){
 $('bConn').onclick=async()=>{
   try{
     if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
+    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;
     $('st').textContent='搜尋中…';
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true});
@@ -95,9 +97,10 @@ $('bConn').onclick=async()=>{
     const chs=await s.getCharacteristics();
     for(const c of chs){
       log('char '+c.uuid+' w='+c.properties.write+' wn='+c.properties.writeWithoutResponse+' n='+c.properties.notify);
-      if((c.properties.write||c.properties.writeWithoutResponse)&&!wch)wch=c;
+      if(c.properties.write)wch=c; else if(c.properties.writeWithoutResponse&&!wwr)wwr=c;
       if(c.properties.notify||c.properties.indicate){await c.startNotifications();c.addEventListener('characteristicvaluechanged',onData)}
     }
+    if(!wch)wch=wwr;
     if(!wch)throw new Error('找不到可寫入的通道');
     const pw=$('pw').value.trim();
     try{localStorage.setItem('lz_pw',pw)}catch(e){}
@@ -108,24 +111,25 @@ $('bConn').onclick=async()=>{
     }
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
-    $('bSave').disabled=false;
+    $('bSave').disabled=false;$('bForce').disabled=false;
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
 function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
-function upd(){let lo=+$('lo').value,hi=+$('hi').value;if(hi<lo){hi=lo;$('hi').value=hi}$('vLo').textContent=lo;$('vHi').textContent=hi}
+function upd(){let lo=+$('lo').value,hi=+$('hi').value;if(hi<lo+5){hi=lo+5;$('hi').value=hi}$('vLo').textContent=lo;$('vHi').textContent=hi}
 $('lo').oninput=upd;$('hi').oninput=upd;
 document.querySelectorAll('button[data-lo]').forEach(b=>b.onclick=()=>setLH(+b.dataset.lo,+b.dataset.hi));
-$('bSave').onclick=async()=>{
+async function save(force){
   try{
     await readCfg();
     const c=Array.from(cfg.slice(0,32));while(c.length<32)c.push(0);
-    c[7]=+$('lo').value;c[8]=+$('hi').value;c[9]=1;
+    c[7]=+$('lo').value;c[8]=+$('hi').value;if(force)c[9]=1;
     const r=await retry(()=>send([4+32,40,0,0,...c],40));
     if(r[1]!==0||r[2]!==0)throw new Error('寫入被拒 '+hex(r));
     await readCfg();
     $('st').textContent=(cfg[7]===c[7]&&cfg[8]===c[8])?'✅ 已寫入，晚上看看亮度':'⚠️ 寫入了但讀回不同';
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
+$('bSave').onclick=()=>save(false);$('bForce').onclick=()=>save(true);
 try{$('pw').value=localStorage.getItem('lz_pw')||''}catch(e){}
 upd();
 </script>
