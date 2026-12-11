@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>氛圍燈調暗</title>
+<style>
+:root{--bg:#111;--fg:#eee;--mut:#999;--btn:#2a2a2a;--acc:#c0392b;--ok:#27ae60}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 -apple-system,"PingFang TC",sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 12px}
+button{width:100%;padding:16px;margin:6px 0;font-size:19px;border:0;border-radius:12px;background:var(--btn);color:var(--fg)}
+button.main{background:var(--acc)}
+button:disabled{opacity:.4}
+.row{display:flex;gap:8px}.row button{flex:1}
+input[type=range]{width:100%}
+input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border:1px solid #444;background:#222;color:var(--fg);box-sizing:border-box}
+.card{background:#1b1b1b;border-radius:12px;padding:12px;margin:10px 0}
+.mut{color:var(--mut);font-size:14px}
+#log{white-space:pre-wrap;font:12px monospace;color:#8a8;max-height:220px;overflow:auto}
+.big{font-size:20px;font-weight:600}
+</style>
+</head>
+<body>
+<h1>氛圍燈調暗（跟隨車色＋暗）</h1>
+<div class="mut">先把微信小程序關掉（同時只能一個連線）。用 Bluefy 開這頁。</div>
+
+<div class="card">
+  <div class="mut">連線密碼（小程序要你輸入的 8 位數；沒有就留空）</div>
+  <input id="pw" type="text" inputmode="numeric" maxlength="8" placeholder="可留空">
+  <button class="main" id="bConn">① 連線氛圍燈</button>
+  <div id="st" class="big">未連線</div>
+</div>
+
+<div class="card">
+  <div class="big">② 選亮度（只改亮度，顏色照跟車）</div>
+  <div class="row"><button data-lo="1" data-hi="30">很暗</button><button data-lo="3" data-hi="60">暗</button></div>
+  <div class="row"><button data-lo="6" data-hi="110">中</button><button data-lo="10" data-hi="250">原廠</button></div>
+  <div class="mut">自訂：最低 <span id="vLo">3</span>、最高 <span id="vHi">60</span>（0–255）</div>
+  <input id="lo" type="range" min="0" max="120" value="3">
+  <input id="hi" type="range" min="5" max="255" value="60">
+  <button class="main" id="bSave" disabled>③ 寫入</button>
+  <div id="cur" class="mut"></div>
+</div>
+
+<div class="mut">寫入後不要在小程序按「儲存」氛圍設定，會被改回去；被改回就再來這頁按一次。</div>
+<div id="log"></div>
+
+<script>
+const SVC='0000fff0-0000-1000-8000-00805f9b34fb';
+let dev,wch,buf=[],waiter=null,cfg=null;
+const $=id=>document.getElementById(id);
+function log(s){$('log').textContent=(new Date().toLocaleTimeString())+' '+s+'\n'+$('log').textContent}
+function hex(a){return Array.from(a).map(x=>x.toString(16).padStart(2,'0')).join(' ')}
+function crc(a,n){let c=0xffff;for(let i=0;i<n;i++){c^=a[i]&255;for(let j=0;j<8;j++)c=(c&1)?((c>>1)^0xA001):(c>>1)}return c}
+function pkt(arr){const c=crc(arr,arr.length);return Uint8Array.from([...arr,c&255,(c>>8)&255])}
+function onData(ev){
+  const v=new Uint8Array(ev.target.value.buffer);buf.push(...v);log('<< '+hex(v));
+  while(buf.length>=3){
+    let found=false;
+    for(let n=0;n<buf.length;n++){
+      const o=buf.slice(n),L=o[0];
+      if(o.length<3)break;
+      if(L<=o.length-2){const r=(o[L+1]<<8)|o[L];if(crc(o,L)===r){const p=o.slice(1,L);buf=o.slice(L+2);found=true;if(waiter)waiter(p);break}}
+    }
+    if(!found){if(buf.length>300)buf=[];break}
+  }
+}
+function send(arr,expectCmd,ms=1500){
+  return new Promise(async(res,rej)=>{
+    const t=setTimeout(()=>{waiter=null;rej(new Error('逾時 cmd '+expectCmd))},ms);
+    waiter=p=>{if(p[0]===expectCmd){clearTimeout(t);waiter=null;res(p)}};
+    const b=pkt(arr);log('>> '+hex(b));
+    try{ if(wch.properties.write) await wch.writeValueWithResponse(b); else await wch.writeValueWithoutResponse(b);}catch(e){clearTimeout(t);rej(e)}
+  })
+}
+async function retry(fn,n=3){let e;for(let i=0;i<n;i++){try{return await fn()}catch(x){e=x;log('重試 '+x.message)}}throw e}
+async function readCfg(){
+  const p=await retry(()=>send([2,39],39));
+  cfg=p.slice(3);log('設定 '+cfg.length+' bytes: '+hex(cfg));
+  show();return cfg
+}
+function show(){
+  if(!cfg)return;
+  const syn=cfg[1]&1,mode=(cfg[0]>>2)&15;
+  $('cur').textContent='目前：最低 '+cfg[7]+'、最高 '+cfg[8]+'、更新旗標 '+cfg[9]+'、跟隨螢幕亮度 '+(syn?'開':'關')+'、模式 '+mode;
+}
+$('bConn').onclick=async()=>{
+  try{
+    if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
+    $('st').textContent='搜尋中…';
+    dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true});
+    const g=await dev.gatt.connect();
+    const s=await g.getPrimaryService(SVC);
+    const chs=await s.getCharacteristics();
+    for(const c of chs){
+      log('char '+c.uuid+' w='+c.properties.write+' wn='+c.properties.writeWithoutResponse+' n='+c.properties.notify);
+      if((c.properties.write||c.properties.writeWithoutResponse)&&!wch)wch=c;
+      if(c.properties.notify||c.properties.indicate){await c.startNotifications();c.addEventListener('characteristicvaluechanged',onData)}
+    }
+    if(!wch)throw new Error('找不到可寫入的通道');
+    const pw=$('pw').value.trim();
+    try{localStorage.setItem('lz_pw',pw)}catch(e){}
+    if(pw.length===8){
+      const r=await retry(()=>send([10,1,...pw.split('').map(Number)],1));
+      if(r[1]!==0)throw new Error('密碼錯誤');
+      log('登入成功');
+    }
+    await readCfg();
+    $('st').textContent='已連線：'+(dev.name||'');
+    $('bSave').disabled=false;
+  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
+};
+function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
+function upd(){let lo=+$('lo').value,hi=+$('hi').value;if(hi<lo){hi=lo;$('hi').value=hi}$('vLo').textContent=lo;$('vHi').textContent=hi}
+$('lo').oninput=upd;$('hi').oninput=upd;
+document.querySelectorAll('button[data-lo]').forEach(b=>b.onclick=()=>setLH(+b.dataset.lo,+b.dataset.hi));
+$('bSave').onclick=async()=>{
+  try{
+    await readCfg();
+    const c=Array.from(cfg.slice(0,32));while(c.length<32)c.push(0);
+    c[7]=+$('lo').value;c[8]=+$('hi').value;c[9]=1;
+    const r=await retry(()=>send([4+32,40,0,0,...c],40));
+    if(r[1]!==0||r[2]!==0)throw new Error('寫入被拒 '+hex(r));
+    await readCfg();
+    $('st').textContent=(cfg[7]===c[7]&&cfg[8]===c[8])?'✅ 已寫入，晚上看看亮度':'⚠️ 寫入了但讀回不同';
+  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
+};
+try{$('pw').value=localStorage.getItem('lz_pw')||''}catch(e){}
+upd();
+</script>
+</body>
+</html>
