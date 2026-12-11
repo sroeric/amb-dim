@@ -46,6 +46,7 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 
 <button id="bForce" disabled>④ 寫入後沒變暗才按：強制套用</button>
 <div class="mut">寫入後不要再進小程序的「氛圍燈」頁（一打開就會自動改回）；被改回就再來這頁按一次。清單裡選名字有 NB- 或 PRO 的那個。</div>
+<button class="main" id="bCopy" style="background:#2d6a4f">📋 一鍵複製紀錄（貼給 Claude）</button>
 <div id="log"></div>
 
 <script>
@@ -135,6 +136,12 @@ async function save(force){
 };
 $('bTest').onclick=()=>{setLH(1,6);$('syn').checked=false;save(true)};
 $('bSave').onclick=()=>save(false);$('bForce').onclick=()=>save(true);
+$('bCopy').onclick=async()=>{
+  const NL=String.fromCharCode(10);
+  const t=$('st').textContent+NL+$('cur').textContent+NL+$('log').textContent.split(NL).slice(0,40).join(NL);
+  try{await navigator.clipboard.writeText(t);$('bCopy').textContent='✅ 已複製，去 LINE 貼上'}
+  catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();$('bCopy').textContent='✅ 已複製，去 LINE 貼上'}
+};
 try{$('pw').value=localStorage.getItem('lz_pw')||''}catch(e){}
 upd();
 </script>
