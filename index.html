@@ -121,10 +121,10 @@ function upd(){let lo=+$('lo').value,hi=+$('hi').value;if(hi<lo+5){hi=lo+5;$('hi
 $('lo').oninput=upd;$('hi').oninput=upd;
 document.querySelectorAll('button[data-lo]').forEach(b=>b.onclick=()=>setLH(+b.dataset.lo,+b.dataset.hi));
 async function save(force){
+  const wantSyn=$('syn').checked?1:0;
   try{
-    await readCfg();
+    await readCfg();$('syn').checked=!!wantSyn;
     const c=Array.from(cfg.slice(0,32));while(c.length<32)c.push(0);
-    const wantSyn=$('syn').checked?1:0;
     c[7]=+$('lo').value;c[8]=+$('hi').value;if(force)c[9]=1;
     c[1]=(c[1]&0xfe)|wantSyn;c[0]=c[0]&0x3f;
     const r=await retry(()=>send([4+32,40,0,0,...c],40));
