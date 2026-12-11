@@ -38,6 +38,7 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
   <div class="mut">自訂：最低 <span id="vLo">3</span>、最高 <span id="vHi">60</span>（0–255）</div>
   <input id="lo" type="range" min="1" max="120" value="3">
   <input id="hi" type="range" min="5" max="255" value="60">
+  <label class="big" style="display:block;margin:10px 0"><input id="syn" type="checkbox" style="width:24px;height:24px;vertical-align:middle"> 跟隨車機螢幕亮度（沒變暗就取消勾再寫入）</label>
   <button class="main" id="bSave" disabled>③ 寫入</button>
   <div id="cur" class="mut"></div>
 </div>
@@ -82,8 +83,8 @@ async function readCfg(){
 }
 function show(){
   if(!cfg)return;
-  const syn=cfg[1]&1,mode=(cfg[0]>>2)&15;
-  $('cur').textContent='目前：最低 '+cfg[7]+'、最高 '+cfg[8]+'、更新旗標 '+cfg[9]+'、跟隨螢幕亮度 '+(syn?'開':'關')+'、模式 '+mode;
+  const syn=cfg[1]&1,mode=(cfg[0]>>2)&15;$('syn').checked=!!syn;
+  $('cur').textContent='目前：最低 '+cfg[7]+'、最高 '+cfg[8]+'、更新旗標 '+cfg[9]+'、跟隨螢幕亮度 '+(syn?'開':'關')+'、模式 '+mode+'、三段亮度 '+['低','中','高','?'][(cfg[0]>>6)&3];
 }
 $('bConn').onclick=async()=>{
   try{
@@ -122,11 +123,13 @@ async function save(force){
   try{
     await readCfg();
     const c=Array.from(cfg.slice(0,32));while(c.length<32)c.push(0);
+    const wantSyn=$('syn').checked?1:0;
     c[7]=+$('lo').value;c[8]=+$('hi').value;if(force)c[9]=1;
+    c[1]=(c[1]&0xfe)|wantSyn;c[0]=c[0]&0x3f;
     const r=await retry(()=>send([4+32,40,0,0,...c],40));
     if(r[1]!==0||r[2]!==0)throw new Error('寫入被拒 '+hex(r));
     await readCfg();
-    $('st').textContent=(cfg[7]===c[7]&&cfg[8]===c[8])?'✅ 已寫入，晚上看看亮度':'⚠️ 寫入了但讀回不同';
+    $('st').textContent=(cfg[7]===c[7]&&cfg[8]===c[8]&&(cfg[1]&1)===wantSyn)?'✅ 已寫入，晚上看看亮度':'⚠️ 寫入了但讀回不同';
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
 $('bSave').onclick=()=>save(false);$('bForce').onclick=()=>save(true);
