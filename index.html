@@ -56,6 +56,12 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
   <button class="main" id="bCol" disabled>⑤ 寫入指定色</button>
   <button id="bBack" disabled>還原：跟隨車色</button>
 </div>
+<div class="card">
+  <div class="big">⑥ 進階測試（明天試）</div>
+  <div class="row"><button id="bM4" disabled>模式 4＋超暗</button><button id="bM5" disabled>模式 5＋超暗</button></div>
+  <button id="bSlave" disabled>讀燈條設定（只讀，不改）</button>
+  <div class="mut">試完一定按「還原：跟隨車色」。</div>
+</div>
 <button class="main" id="bCopy" style="background:#2d6a4f">📋 一鍵複製紀錄（貼給 Claude）</button>
 <div id="log"></div>
 
@@ -101,7 +107,7 @@ function show(){
 $('bConn').onclick=async()=>{
   try{
     if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
-    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bBoot').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;
+    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bM4').disabled=true;$('bM5').disabled=true;$('bSlave').disabled=true;$('bBoot').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;
     $('st').textContent='搜尋中…';
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true});
@@ -124,7 +130,7 @@ $('bConn').onclick=async()=>{
     }
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
-    $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
+    $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
 function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
@@ -171,9 +177,19 @@ $('bBoot').onclick=async()=>{
   try{const r=await send([2,15],15,3000);log('重開回應 '+hex(r))}catch(e){log('重開已送出（'+e.message+'）')}
   $('st').textContent='🔄 已送重開，等 15 秒後按 ① 重新連線，看「目前」那行數字還在不在';
 };
+function modeTest(m){writeCfg(c=>{c[0]=(c[0]&0xC3)|(m<<2);c[1]&=0xfe;c[7]=1;c[8]=6;c[9]=1;})}
+$('bM4').onclick=()=>modeTest(4);$('bM5').onclick=()=>modeTest(5);
+$('bSlave').onclick=async()=>{
+  try{
+    const n=await retry(()=>send([2,34],34,2500));log('燈條數回應 '+hex(n));
+    const cnt=Math.min(n[n.length-1]||0,16)||8;
+    for(let i=0;i<cnt;i++){for(let j=0;j<2;j++){try{const r=await send([4,36,i,j],36,2500);log('燈條 '+i+'/'+j+': '+hex(r))}catch(e){log('燈條 '+i+'/'+j+' 無回應')}}}
+    $('st').textContent='✅ 讀完，按綠色複製貼給 Claude';
+  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
+};
 $('bCopy').onclick=async()=>{
   const NL=String.fromCharCode(10);
-  const t=$('st').textContent+NL+$('cur').textContent+NL+$('log').textContent.split(NL).slice(0,40).join(NL);
+  const t=$('st').textContent+NL+$('cur').textContent+NL+$('log').textContent.split(NL).slice(0,80).join(NL);
   try{await navigator.clipboard.writeText(t);$('bCopy').textContent='✅ 已複製，去 LINE 貼上'}
   catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();$('bCopy').textContent='✅ 已複製，去 LINE 貼上'}
 };
