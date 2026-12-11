@@ -46,6 +46,15 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 
 <button id="bForce" disabled>④ 寫入後沒變暗才按：強制套用</button>
 <div class="mut">寫入後不要再進小程序的「氛圍燈」頁（一打開就會自動改回）；被改回就再來這頁按一次。清單裡選名字有 NB- 或 PRO 的那個。</div>
+<div class="card">
+  <div class="big">⑤ 指定色＋調暗（跟隨車色不吃亮度時用這個）</div>
+  <div class="row"><button data-rgb="255,140,40">琥珀</button><button data-rgb="255,200,120">暖白</button></div>
+  <div class="row"><button data-rgb="255,20,0">紅</button><button data-rgb="40,80,255">藍</button></div>
+  <div class="mut">顏色：<span id="vCol">琥珀</span>　亮度：<span id="vPct">5</span>%</div>
+  <input id="pct" type="range" min="1" max="100" value="5">
+  <button class="main" id="bCol" disabled>⑤ 寫入指定色</button>
+  <button id="bBack" disabled>還原：跟隨車色</button>
+</div>
 <button class="main" id="bCopy" style="background:#2d6a4f">📋 一鍵複製紀錄（貼給 Claude）</button>
 <div id="log"></div>
 
@@ -91,7 +100,7 @@ function show(){
 $('bConn').onclick=async()=>{
   try{
     if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
-    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;
+    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;
     $('st').textContent='搜尋中…';
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true});
@@ -114,7 +123,7 @@ $('bConn').onclick=async()=>{
     }
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
-    $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;
+    $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
 function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
@@ -136,6 +145,26 @@ async function save(force){
 };
 $('bTest').onclick=()=>{setLH(1,6);$('syn').checked=false;save(true)};
 $('bSave').onclick=()=>save(false);$('bForce').onclick=()=>save(true);
+let RGB=[255,140,40];
+document.querySelectorAll('button[data-rgb]').forEach(b=>b.onclick=()=>{RGB=b.dataset.rgb.split(',').map(Number);$('vCol').textContent=b.textContent});
+$('pct').oninput=()=>{$('vPct').textContent=$('pct').value};
+async function writeCfg(mod){
+  try{
+    await readCfg();
+    const c=Array.from(cfg.slice(0,32));while(c.length<32)c.push(0);
+    mod(c);
+    const r=await retry(()=>send([4+32,40,0,0,...c],40));
+    if(r[1]!==0||r[2]!==0)throw new Error('寫入被拒 '+hex(r));
+    await readCfg();
+    const ok=[0,1,2,4,5,6,7,8].every(i=>cfg[i]===c[i]);
+    $('st').textContent=ok?'✅ 已寫入（模式 '+((cfg[0]>>2)&15)+'、RGB '+cfg[4]+','+cfg[5]+','+cfg[6]+'）':'⚠️ 寫入了但讀回不同';
+  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
+}
+$('bCol').onclick=()=>{const k=+$('pct').value/100;writeCfg(c=>{
+  c[0]=(c[0]&0xC3)|(2<<2);c[0]&=0x3f;c[1]&=0xfe;c[2]&=~0x20;
+  c[4]=Math.max(1,Math.round(RGB[0]*k));c[5]=Math.round(RGB[1]*k);c[6]=Math.round(RGB[2]*k);
+  c[7]=1;c[8]=Math.max(6,Math.round(255*k));c[9]=1;})};
+$('bBack').onclick=()=>writeCfg(c=>{c[0]=(c[0]&0xC3)|(6<<2);c[2]|=0x20;c[4]=180;c[5]=180;c[6]=100;c[9]=1;});
 $('bCopy').onclick=async()=>{
   const NL=String.fromCharCode(10);
   const t=$('st').textContent+NL+$('cur').textContent+NL+$('log').textContent.split(NL).slice(0,40).join(NL);
