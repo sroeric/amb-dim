@@ -33,6 +33,7 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 
 <div class="card">
   <div class="big">② 選亮度（只改亮度，顏色照跟車）</div>
+  <button class="main" id="bTest" disabled style="background:#444">🧪 超暗測試（一鍵寫入：最低1、最高6、關跟隨螢幕亮度）</button>
   <div class="row"><button data-lo="1" data-hi="30">很暗</button><button data-lo="3" data-hi="60">暗</button></div>
   <div class="row"><button data-lo="6" data-hi="110">中</button><button data-lo="35" data-hi="250">原本</button></div>
   <div class="mut">自訂：最低 <span id="vLo">3</span>、最高 <span id="vHi">60</span>（0–255）</div>
@@ -89,7 +90,7 @@ function show(){
 $('bConn').onclick=async()=>{
   try{
     if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
-    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;
+    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;
     $('st').textContent='搜尋中…';
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true});
@@ -112,7 +113,7 @@ $('bConn').onclick=async()=>{
     }
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
-    $('bSave').disabled=false;$('bForce').disabled=false;
+    $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
 function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
@@ -132,6 +133,7 @@ async function save(force){
     $('st').textContent=(cfg[7]===c[7]&&cfg[8]===c[8]&&(cfg[1]&1)===wantSyn)?'✅ 已寫入，晚上看看亮度':'⚠️ 寫入了但讀回不同';
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
+$('bTest').onclick=()=>{setLH(1,6);$('syn').checked=false;save(true)};
 $('bSave').onclick=()=>save(false);$('bForce').onclick=()=>save(true);
 try{$('pw').value=localStorage.getItem('lz_pw')||''}catch(e){}
 upd();
