@@ -59,6 +59,7 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 <div class="card">
   <div class="big">⑥ 進階測試（明天試）</div>
   <div class="row"><button id="bM4" disabled>模式 4＋超暗</button><button id="bM5" disabled>模式 5＋超暗</button></div>
+  <div class="mut">各段亮度（最高亮度數字，越大越亮）：</div><div class="row">模式4：<button class="mb" data-m="4" data-hi="6" disabled>6</button><button class="mb" data-m="4" data-hi="10" disabled>10</button><button class="mb" data-m="4" data-hi="15" disabled>15</button><button class="mb" data-m="4" data-hi="20" disabled>20</button><button class="mb" data-m="4" data-hi="30" disabled>30</button><button class="mb" data-m="4" data-hi="50" disabled>50</button><button class="mb" data-m="4" data-hi="80" disabled>80</button></div><div class="row">模式5：<button class="mb" data-m="5" data-hi="6" disabled>6</button><button class="mb" data-m="5" data-hi="10" disabled>10</button><button class="mb" data-m="5" data-hi="15" disabled>15</button><button class="mb" data-m="5" data-hi="20" disabled>20</button><button class="mb" data-m="5" data-hi="30" disabled>30</button><button class="mb" data-m="5" data-hi="50" disabled>50</button><button class="mb" data-m="5" data-hi="80" disabled>80</button></div>
   <button id="bSlave" disabled>讀燈條設定（只讀，不改）</button>
   <div class="mut">試完一定按「還原：跟隨車色」。</div>
 </div>
@@ -107,7 +108,7 @@ function show(){
 $('bConn').onclick=async()=>{
   try{
     if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
-    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bM4').disabled=true;$('bM5').disabled=true;$('bSlave').disabled=true;$('bBoot').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;
+    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bM4').disabled=true;document.querySelectorAll('.mb').forEach(b=>b.disabled=true);$('bM5').disabled=true;$('bSlave').disabled=true;$('bBoot').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;
     $('st').textContent='搜尋中…';
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true});
@@ -130,7 +131,7 @@ $('bConn').onclick=async()=>{
     }
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
-    $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
+    $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;document.querySelectorAll('.mb').forEach(b=>b.disabled=false);$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
 function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
@@ -177,7 +178,8 @@ $('bBoot').onclick=async()=>{
   try{const r=await send([2,15],15,3000);log('重開回應 '+hex(r))}catch(e){log('重開已送出（'+e.message+'）')}
   $('st').textContent='🔄 已送重開，等 15 秒後按 ① 重新連線，看「目前」那行數字還在不在';
 };
-function modeTest(m){writeCfg(c=>{c[0]=(c[0]&0xC3)|(m<<2);c[1]&=0xfe;c[7]=1;c[8]=6;c[9]=1;})}
+function modeTest(m,hi=6){writeCfg(c=>{c[0]=(c[0]&0xC3)|(m<<2);c[1]&=0xfe;c[7]=1;c[8]=hi;c[9]=1;})}
+document.querySelectorAll('.mb').forEach(b=>b.onclick=()=>{log('測 模式'+b.dataset.m+' 最高'+b.dataset.hi);modeTest(+b.dataset.m,+b.dataset.hi)});
 $('bM4').onclick=()=>modeTest(4);$('bM5').onclick=()=>modeTest(5);
 $('bSlave').onclick=async()=>{
   try{
