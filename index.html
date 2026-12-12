@@ -21,9 +21,11 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 </style>
 </head>
 <body>
-<h1>氛圍燈調暗（跟隨車色＋暗）</h1>
+<h1>氛圍燈調暗</h1>
 <div class="mut">先把微信小程序關掉（同時只能一個連線）。用 Bluefy 開這頁。</div>
 
+<button class="main" id="bMy" style="background:#1f6feb;font-size:21px">⭐ 我的夜間</button>
+<div id="myInfo" class="mut" style="text-align:center"></div>
 <div class="card">
   <div class="mut">連線密碼（小程序要你輸入的 8 位數；沒有就留空）</div>
   <input id="pw" type="text" inputmode="numeric" maxlength="8" placeholder="可留空">
@@ -32,7 +34,22 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 </div>
 
 <div class="card">
-  <div class="big">② 選亮度（只改亮度，顏色照跟車）</div>
+  <div class="big">🌙 調暗（模式4/5 才吃亮度）</div>
+  <div class="mut">模式</div>
+  <div class="row"><button class="nm" data-m="4">模式 4（白）</button><button class="nm" data-m="5">模式 5</button></div>
+  <div class="mut">亮度：<b id="vNh" style="font-size:22px;color:#fff">20</b>（1–255，越大越亮）</div>
+  <input id="nh" type="range" min="2" max="255" value="20">
+  <div class="row"><button class="nq" data-v="10">10</button><button class="nq" data-v="20">20</button><button class="nq" data-v="40">40</button><button class="nq" data-v="80">80</button><button class="nq" data-v="150">150</button></div>
+  <div class="mut">顏色（模式4/5 不一定吃，試試看）</div>
+  <div class="row"><button class="nc" data-rgb="">不改</button><button class="nc" data-rgb="255,140,40">琥珀</button><button class="nc" data-rgb="255,20,0">紅</button><button class="nc" data-rgb="40,80,255">藍</button></div>
+  <button class="main" id="bNight" disabled>🌙 套用</button>
+  <button id="bSaveMy" disabled>⭐ 把現在這組存成「我的夜間」</button>
+  <button id="bBack2" disabled>☀️ 還原：跟隨車色</button>
+  <div id="cur2" class="mut"></div>
+</div>
+<details><summary class="mut" style="padding:10px 0">舊測試區（不用管）</summary>
+<div class="card">
+  <div class="big">② 選亮度（跟隨車色模式不吃，留著備用）</div>
   <button class="main" id="bTest" disabled style="background:#444">🧪 超暗測試（一鍵寫入：最低1、最高6、關跟隨螢幕亮度）</button>
   <div class="row"><button data-lo="1" data-hi="30">很暗</button><button data-lo="3" data-hi="60">暗</button></div>
   <div class="row"><button data-lo="6" data-hi="110">中</button><button data-lo="35" data-hi="250">原本</button></div>
@@ -63,6 +80,7 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
   <button id="bSlave" disabled>讀燈條設定（只讀，不改）</button>
   <div class="mut">試完一定按「還原：跟隨車色」。</div>
 </div>
+</details>
 <button class="main" id="bCopy" style="background:#2d6a4f">📋 一鍵複製紀錄（貼給 Claude）</button>
 <div id="log"></div>
 
@@ -104,14 +122,15 @@ function show(){
   if(!cfg)return;
   const syn=cfg[1]&1,mode=(cfg[0]>>2)&15;$('syn').checked=!!syn;
   $('cur').textContent='目前：最低 '+cfg[7]+'、最高 '+cfg[8]+'、更新旗標 '+cfg[9]+'、跟隨螢幕亮度 '+(syn?'開':'關')+'、模式 '+mode+'、三段亮度 '+['低','中','高','?'][(cfg[0]>>6)&3];
+  $('cur2').textContent='燈目前：模式 '+mode+'、亮度 '+cfg[8]+'、RGB '+cfg[4]+','+cfg[5]+','+cfg[6];
 }
-$('bConn').onclick=async()=>{
+async function connect(){
   try{
     if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
-    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bM4').disabled=true;document.querySelectorAll('.mb').forEach(b=>b.disabled=true);$('bM5').disabled=true;$('bSlave').disabled=true;$('bBoot').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;
+    wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bM4').disabled=true;document.querySelectorAll('.mb').forEach(b=>b.disabled=true);$('bM5').disabled=true;$('bSlave').disabled=true;$('bBoot').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;['bNight','bSaveMy','bBack2'].forEach(i=>$(i).disabled=true);
     $('st').textContent='搜尋中…';
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
-    dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true});
+    dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true;wch=null;['bNight','bSaveMy','bBack2'].forEach(i=>$(i).disabled=true)});
     const g=await dev.gatt.connect();
     const s=await g.getPrimaryService(SVC);
     const chs=await s.getCharacteristics();
@@ -132,8 +151,10 @@ $('bConn').onclick=async()=>{
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
     $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;document.querySelectorAll('.mb').forEach(b=>b.disabled=false);$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
-  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
-};
+    ['bNight','bSaveMy','bBack2'].forEach(i=>$(i).disabled=false);return true;
+  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message);return false}
+}
+$('bConn').onclick=connect;
 function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
 function upd(){let lo=+$('lo').value,hi=+$('hi').value;if(hi<lo+5){hi=lo+5;$('hi').value=hi}$('vLo').textContent=lo;$('vHi').textContent=hi}
 $('lo').oninput=upd;$('hi').oninput=upd;
@@ -165,14 +186,16 @@ async function writeCfg(mod){
     if(r[1]!==0||r[2]!==0)throw new Error('寫入被拒 '+hex(r));
     await readCfg();
     const ok=[0,1,2,4,5,6,7,8].every(i=>cfg[i]===c[i]);
-    $('st').textContent=ok?'✅ 已寫入（模式 '+((cfg[0]>>2)&15)+'、RGB '+cfg[4]+','+cfg[5]+','+cfg[6]+'）':'⚠️ 寫入了但讀回不同';
-  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
+    $('st').textContent=ok?'✅ 已寫入（模式 '+((cfg[0]>>2)&15)+'、亮度 '+cfg[8]+'、RGB '+cfg[4]+','+cfg[5]+','+cfg[6]+'）':'⚠️ 寫入了但讀回不同';
+    return ok;
+  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message);return false}
 }
 $('bCol').onclick=()=>{const k=+$('pct').value/100;writeCfg(c=>{
   c[0]=(c[0]&0xC3)|(2<<2);c[0]&=0x3f;c[1]&=0xfe;c[2]&=~0x20;
   c[4]=Math.max(1,Math.round(RGB[0]*k));c[5]=Math.round(RGB[1]*k);c[6]=Math.round(RGB[2]*k);
   c[7]=1;c[8]=Math.max(6,Math.round(255*k));c[9]=1;})};
-$('bBack').onclick=()=>writeCfg(c=>{c[0]=(c[0]&0xC3)|(6<<2);c[2]|=0x20;c[4]=180;c[5]=180;c[6]=100;c[9]=1;});
+const back=()=>writeCfg(c=>{c[0]=(c[0]&0xC3)|(6<<2);c[2]|=0x20;c[4]=180;c[5]=180;c[6]=100;c[7]=35;c[8]=250;c[1]|=1;c[9]=1;});
+$('bBack').onclick=back;$('bBack2').onclick=back;
 $('bBoot').onclick=async()=>{
   if(!confirm('重開燈主機？燈會熄一下再亮'))return;
   try{const r=await send([2,15],15,3000);log('重開回應 '+hex(r))}catch(e){log('重開已送出（'+e.message+'）')}
@@ -195,6 +218,23 @@ $('bCopy').onclick=async()=>{
   try{await navigator.clipboard.writeText(t);$('bCopy').textContent='✅ 已複製，去 LINE 貼上'}
   catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();$('bCopy').textContent='✅ 已複製，去 LINE 貼上'}
 };
+
+// ===== 🌙 調暗 =====
+let NM=5,NRGB=null;
+function pick(cls,el){document.querySelectorAll('.'+cls).forEach(b=>b.style.outline='');el.style.outline='3px solid #f1c40f'}
+document.querySelectorAll('.nm').forEach(b=>b.onclick=()=>{NM=+b.dataset.m;pick('nm',b)});
+document.querySelectorAll('.nc').forEach(b=>b.onclick=()=>{NRGB=b.dataset.rgb?b.dataset.rgb.split(',').map(Number):null;pick('nc',b)});
+$('nh').oninput=()=>{$('vNh').textContent=$('nh').value};
+document.querySelectorAll('.nq').forEach(b=>b.onclick=()=>{$('nh').value=b.dataset.v;$('vNh').textContent=b.dataset.v});
+function applyNight(m,hi,rgb){hi=Math.max(2,Math.min(255,hi|0));log('套用 模式'+m+' 亮度'+hi+' 顏色'+(rgb?rgb.join(','):'不改'));
+  return writeCfg(c=>{c[0]=(c[0]&0xC3)|(m<<2);c[1]&=0xfe;c[7]=1;c[8]=hi;c[9]=1;if(rgb){c[4]=rgb[0];c[5]=rgb[1];c[6]=rgb[2]}})}
+$('bNight').onclick=()=>applyNight(NM,+$('nh').value,NRGB);
+function getMy(){try{return JSON.parse(localStorage.getItem('lz_my')||'null')}catch(e){return null}}
+function showMy(){const m=getMy()||{m:5,hi:20,rgb:null};$('myInfo').textContent='模式 '+m.m+'、亮度 '+m.hi+(m.rgb?'、RGB '+m.rgb.join(','):'')+(getMy()?'':'（預設，還沒存）')}
+$('bSaveMy').onclick=()=>{try{localStorage.setItem('lz_my',JSON.stringify({m:NM,hi:+$('nh').value,rgb:NRGB}))}catch(e){}showMy();$('st').textContent='⭐ 已存，下次直接按最上面藍色鍵'};
+$('bMy').onclick=async()=>{const m=getMy()||{m:5,hi:20,rgb:null};if(!wch){if(!await connect())return}await applyNight(m.m,m.hi,m.rgb)};
+{const m=getMy()||{m:5,hi:20,rgb:null};NM=m.m;NRGB=m.rgb;$('nh').value=m.hi;$('vNh').textContent=m.hi;
+ pick('nm',document.querySelector('.nm[data-m="'+m.m+'"]'));pick('nc',document.querySelector('.nc[data-rgb="'+(m.rgb?m.rgb.join(','):'')+'"]')||document.querySelector('.nc'));showMy();}
 try{$('pw').value=localStorage.getItem('lz_pw')||''}catch(e){}
 upd();
 </script>
