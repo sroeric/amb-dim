@@ -123,7 +123,7 @@ function send(arr,expectCmd,ms=1500){
 }
 async function retry(fn,n=3){let e;for(let i=0;i<n;i++){try{return await fn()}catch(x){e=x;log('重試 '+x.message)}}throw e}
 async function readCfg(){
-  const p=await retry(()=>send([2,39],39));
+  const p=await retry(()=>send([2,39],39,3000),4);
   cfg=p.slice(3);if(cfg.length<17)throw new Error('讀回設定太短('+cfg.length+')，不寫入');try{if(!localStorage.getItem('lz_orig'))localStorage.setItem('lz_orig',hex(cfg))}catch(e){}log('設定 '+cfg.length+' bytes: '+hex(cfg));
   show();return cfg
 }
@@ -137,6 +137,7 @@ async function connect(){
   try{
     if(!navigator.bluetooth){alert('這個瀏覽器不能用藍牙，請用 Bluefy 開');return}
     wch=null;wwr=null;buf=[];cfg=null;$('bSave').disabled=true;$('bForce').disabled=true;$('bTest').disabled=true;$('bM4').disabled=true;document.querySelectorAll('.mb').forEach(b=>b.disabled=true);$('bM5').disabled=true;$('bSlave').disabled=true;$('bBoot').disabled=true;$('bCol').disabled=true;$('bBack').disabled=true;['bNight','bSaveMy','bBack2'].forEach(i=>$(i).disabled=true);
+    try{if(dev&&dev.gatt&&dev.gatt.connected)dev.gatt.disconnect()}catch(e){}
     $('st').textContent='搜尋中…';
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{$('st').textContent='已斷線';$('bSave').disabled=true;wch=null;['bNight','bSaveMy','bBack2'].forEach(i=>$(i).disabled=true)});
@@ -161,7 +162,7 @@ async function connect(){
     $('st').textContent='已連線：'+(dev.name||'');
     $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;document.querySelectorAll('.mb').forEach(b=>b.disabled=false);$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
     ['bNight','bSaveMy','bBack2','bDev'].forEach(i=>$(i).disabled=false);document.querySelectorAll('.xe').forEach(b=>b.disabled=false);return true;
-  }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message);return false}
+  }catch(e){$('st').textContent='失敗：'+e.message+'。把 Bluefy 其他分頁全關掉（舊網頁會佔住燈），再按一次連線';log('ERR '+e.message);try{dev&&dev.gatt.disconnect()}catch(x){}return false}
 }
 $('bConn').onclick=connect;
 function setLH(lo,hi){$('lo').value=lo;$('hi').value=hi;upd()}
