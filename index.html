@@ -24,6 +24,7 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
 <h1>氛圍燈調暗</h1>
 <div class="mut">先把微信小程序關掉（同時只能一個連線）。用 Bluefy 開這頁。</div>
 
+<button class="main" id="bDev" disabled style="background:#b8860b">🔍 讀燈主機參數（只讀，不改）</button>
 <button class="main" id="bMy" style="background:#1f6feb;font-size:21px">⭐ 我的夜間</button>
 <div id="myInfo" class="mut" style="text-align:center"></div>
 <div class="card">
@@ -151,7 +152,7 @@ async function connect(){
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
     $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;document.querySelectorAll('.mb').forEach(b=>b.disabled=false);$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
-    ['bNight','bSaveMy','bBack2'].forEach(i=>$(i).disabled=false);return true;
+    ['bNight','bSaveMy','bBack2','bDev'].forEach(i=>$(i).disabled=false);return true;
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message);return false}
 }
 $('bConn').onclick=connect;
@@ -211,6 +212,11 @@ $('bSlave').onclick=async()=>{
     for(let i=0;i<cnt;i++){for(let j=0;j<2;j++){try{const r=await send([4,36,i,j],36,2500);log('燈條 '+i+'/'+j+': '+hex(r))}catch(e){log('燈條 '+i+'/'+j+' 無回應')}}}
     $('st').textContent='✅ 讀完，按綠色複製貼給 Claude';
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
+};
+$('bDev').onclick=async()=>{
+  for(const [n,c] of [['版本',3],['硬體',18],['裝置參數',11],['功能授權',7],['使用者功能',9]]){
+    try{const r=await send([2,c],c,2500);log('讀'+n+' ['+c+']: '+hex(r))}catch(e){log('讀'+n+' ['+c+'] 無回應')}}
+  $('st').textContent='✅ 讀完，按綠色複製貼給 Claude';
 };
 $('bCopy').onclick=async()=>{
   const NL=String.fromCharCode(10);
