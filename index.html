@@ -32,6 +32,7 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
   <input id="pw" type="text" inputmode="numeric" maxlength="8" placeholder="可留空">
   <button class="main" id="bConn">① 連線氛圍燈</button>
   <div id="st" class="big">未連線</div>
+  <button class="main" id="bBoot2" style="display:none;background:#7b2cbf">🔄 重開燈主機</button>
 </div>
 
 <div class="card" style="border:2px solid #f1c40f">
@@ -158,7 +159,10 @@ async function connect(){
       if(r[1]!==0)throw new Error('密碼錯誤');
       log('登入成功');
     }
-    await readCfg();
+    try{await readCfg()}catch(e){
+      $('st').textContent='燈連上了但沒回應（燈主機卡住）→ 按下面紫色「重開燈主機」，等 20 秒再按連線';
+      $('bBoot2').style.display='block';log('ERR 讀設定 '+e.message);return false}
+    $('bBoot2').style.display='none';
     $('st').textContent='已連線：'+(dev.name||'');
     $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;document.querySelectorAll('.mb').forEach(b=>b.disabled=false);$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
     ['bNight','bSaveMy','bBack2','bDev'].forEach(i=>$(i).disabled=false);document.querySelectorAll('.xe').forEach(b=>b.disabled=false);return true;
@@ -232,6 +236,11 @@ $('bDev').onclick=async()=>{
   for(const [n,c] of [['版本',3],['硬體',18],['裝置參數',11],['功能授權',7],['使用者功能',9]]){
     try{const r=await send([2,c],c,2500);log('讀'+n+' ['+c+']: '+hex(r))}catch(e){log('讀'+n+' ['+c+'] 無回應')}}
   $('st').textContent='✅ 讀完，按綠色複製貼給 Claude';
+};
+$('bBoot2').onclick=async()=>{
+  try{const b=pkt([2,15]);log('>> '+hex(b));if(wch.properties.write)await wch.writeValueWithResponse(b);else await wch.writeValueWithoutResponse(b)}catch(e){log('重開送出 '+e.message)}
+  try{dev.gatt.disconnect()}catch(e){}
+  $('bBoot2').style.display='none';$('st').textContent='🔄 已送重開，等 20 秒後按 ① 連線';
 };
 $('bCopy').onclick=async()=>{
   const NL=String.fromCharCode(10);
