@@ -34,6 +34,14 @@ input[type=text]{width:100%;font-size:18px;padding:10px;border-radius:8px;border
   <div id="st" class="big">未連線</div>
 </div>
 
+<div class="card" style="border:2px solid #f1c40f">
+  <div class="big">🧪 跟車色＋暗 實驗（依序按，每按一個看燈 5 秒）</div>
+  <button class="xe" data-x="A" disabled>A：跟車色＋底色調暗</button>
+  <button class="xe" data-x="B" disabled>B：跟車色＋第 4 段亮度</button>
+  <button class="xe" data-x="C" disabled>C：預設色模式＋開跟車色＋暗</button>
+  <button class="xe" data-x="D" disabled>D：指定色模式＋開跟車色＋暗</button>
+  <div class="mut">每個試完記下「有沒有跟車色、有沒有變暗」。最後按下面「還原」。</div>
+</div>
 <div class="card">
   <div class="big">🌙 調暗（模式4/5 才吃亮度）</div>
   <div class="mut">模式</div>
@@ -152,7 +160,7 @@ async function connect(){
     await readCfg();
     $('st').textContent='已連線：'+(dev.name||'');
     $('bSave').disabled=false;$('bForce').disabled=false;$('bTest').disabled=false;$('bM4').disabled=false;document.querySelectorAll('.mb').forEach(b=>b.disabled=false);$('bM5').disabled=false;$('bSlave').disabled=false;$('bBoot').disabled=false;$('bCol').disabled=false;$('bBack').disabled=false;
-    ['bNight','bSaveMy','bBack2','bDev'].forEach(i=>$(i).disabled=false);return true;
+    ['bNight','bSaveMy','bBack2','bDev'].forEach(i=>$(i).disabled=false);document.querySelectorAll('.xe').forEach(b=>b.disabled=false);return true;
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message);return false}
 }
 $('bConn').onclick=connect;
@@ -195,7 +203,7 @@ $('bCol').onclick=()=>{const k=+$('pct').value/100;writeCfg(c=>{
   c[0]=(c[0]&0xC3)|(2<<2);c[0]&=0x3f;c[1]&=0xfe;c[2]&=~0x20;
   c[4]=Math.max(1,Math.round(RGB[0]*k));c[5]=Math.round(RGB[1]*k);c[6]=Math.round(RGB[2]*k);
   c[7]=1;c[8]=Math.max(6,Math.round(255*k));c[9]=1;})};
-const back=()=>writeCfg(c=>{c[0]=(c[0]&0xC3)|(6<<2);c[2]|=0x20;c[4]=180;c[5]=180;c[6]=100;c[7]=35;c[8]=250;c[1]|=1;c[9]=1;});
+const back=()=>writeCfg(c=>{c[0]=(c[0]&0x03)|(6<<2);c[2]|=0x20;c[4]=180;c[5]=180;c[6]=100;c[7]=35;c[8]=250;c[1]|=1;c[9]=1;});
 $('bBack').onclick=back;$('bBack2').onclick=back;
 $('bBoot').onclick=async()=>{
   if(!confirm('重開燈主機？燈會熄一下再亮'))return;
@@ -213,6 +221,12 @@ $('bSlave').onclick=async()=>{
     $('st').textContent='✅ 讀完，按綠色複製貼給 Claude';
   }catch(e){$('st').textContent='失敗：'+e.message;log('ERR '+e.message)}
 };
+const XP={
+ A:c=>{c[0]=(c[0]&0x03)|(6<<2);c[2]|=0x20;c[4]=30;c[5]=30;c[6]=17;c[7]=1;c[8]=20;c[9]=1;},
+ B:c=>{c[0]=(c[0]&0x03)|(6<<2)|(3<<6);c[2]|=0x20;c[4]=180;c[5]=180;c[6]=100;c[7]=1;c[8]=20;c[9]=1;},
+ C:c=>{c[0]=(c[0]&0x03)|(1<<2);c[2]|=0x20;c[1]&=0xfe;c[7]=1;c[8]=20;c[9]=1;},
+ D:c=>{c[0]=(c[0]&0x03)|(2<<2);c[2]|=0x20;c[1]&=0xfe;c[4]=30;c[5]=30;c[6]=17;c[7]=1;c[8]=20;c[9]=1;}};
+document.querySelectorAll('.xe').forEach(b=>b.onclick=()=>{log('實驗 '+b.dataset.x);writeCfg(XP[b.dataset.x])});
 $('bDev').onclick=async()=>{
   for(const [n,c] of [['版本',3],['硬體',18],['裝置參數',11],['功能授權',7],['使用者功能',9]]){
     try{const r=await send([2,c],c,2500);log('讀'+n+' ['+c+']: '+hex(r))}catch(e){log('讀'+n+' ['+c+'] 無回應')}}
